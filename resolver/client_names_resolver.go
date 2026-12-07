@@ -18,6 +18,10 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// clientNamesRetryAfterError is how long the IP fallback is cached after a failed rDNS lookup,
+// so a transient upstream error does not replace the client's name for a whole hour.
+const clientNamesRetryAfterError = time.Minute
+
 // reverseLookuper resolves host names for an IP from local, in-memory data only
 // (e.g. hosts files or custom DNS). It performs no network I/O.
 type reverseLookuper interface {
@@ -105,9 +109,14 @@ func (r *ClientNamesResolver) getClientNames(ctx context.Context, request *model
 		return cpy
 	}
 
-	names := r.resolveClientNames(ctx, ip)
+	names, lookupFailed := r.resolveClientNames(ctx, ip)
 
-	r.cache.Put(ip.String(), &names, time.Hour)
+	ttl := time.Hour
+	if lookupFailed {
+		ttl = clientNamesRetryAfterError
+	}
+
+	r.cache.Put(ip.String(), &names, ttl)
 
 	return names
 }
@@ -128,14 +137,17 @@ func extractClientNamesFromAnswer(answer []dns.RR, fallbackIP net.IP) (clientNam
 }
 
 // tries to resolve client name from mapping, then from local in-memory sources,
-// and performs a reverse DNS lookup against the configured upstream otherwise
-func (r *ClientNamesResolver) resolveClientNames(ctx context.Context, ip net.IP) (result []string) {
+// and performs a reverse DNS lookup against the configured upstream otherwise.
+// lookupFailed reports that the upstream lookup failed and the IP is only a fallback.
+func (r *ClientNamesResolver) resolveClientNames(
+	ctx context.Context, ip net.IP,
+) (result []string, lookupFailed bool) {
 	ctx, logger := r.log(ctx)
 
 	// try client mapping first
 	result = r.getNameFromIPMapping(ip, result)
 	if len(result) > 0 {
-		return result
+		return result, false
 	}
 
 	// try local, in-memory reverse sources (hosts file, custom DNS) before any network lookup
@@ -145,11 +157,11 @@ func (r *ClientNamesResolver) resolveClientNames(ctx context.Context, ip net.IP)
 		logger.WithField("client_names", strings.Join(result, "; ")).
 			Debug("resolved client name(s) from local reverse lookup")
 
-		return result
+		return result, false
 	}
 
 	if r.externalResolver == nil {
-		return []string{ip.String()}
+		return []string{ip.String()}, false
 	}
 
 	reverse, _ := dns.ReverseAddr(ip.String())
@@ -160,7 +172,7 @@ func (r *ClientNamesResolver) resolveClientNames(ctx context.Context, ip net.IP)
 	if err != nil {
 		logger.Error("can't resolve client name: ", err)
 
-		return []string{ip.String()}
+		return []string{ip.String()}, true
 	}
 
 	clientNames := extractClientNamesFromAnswer(resp.Res.Answer, ip)
@@ -168,7 +180,7 @@ func (r *ClientNamesResolver) resolveClientNames(ctx context.Context, ip net.IP)
 
 	logger.WithField("client_names", strings.Join(result, "; ")).Debug("resolved client name(s) from external resolver")
 
-	return result
+	return result, false
 }
 
 // lookupLocalReverse returns the first non-empty result from the configured local
