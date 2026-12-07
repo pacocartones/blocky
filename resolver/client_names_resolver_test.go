@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"time"
 
 	"github.com/0xERR0R/blocky/config"
 	"github.com/0xERR0R/blocky/log"
@@ -354,6 +355,15 @@ var _ = Describe("ClientResolver", Label("clientNamesResolver"), func() {
 							))
 
 					Expect(request.ClientNames).Should(ConsistOf("192.168.178.25"))
+				})
+				It("should cache the fallback only briefly, so the lookup is retried soon", func() {
+					request := newRequestWithClient("google.de.", dns.Type(dns.TypeA), "192.168.178.25")
+					_, err := sut.Resolve(ctx, request)
+					Expect(err).Should(Succeed())
+
+					_, ttl := sut.cache.Get("192.168.178.25")
+					Expect(ttl).Should(BeNumerically(">", 0))
+					Expect(ttl).Should(BeNumerically("<=", time.Minute))
 				})
 			})
 
