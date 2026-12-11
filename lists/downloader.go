@@ -78,7 +78,7 @@ func newDownloader(cfg config.Downloader, transport http.RoundTripper) *httpDown
 	// retry-go retries until the download succeeds when the attempt count is 0.
 	if cfg.Attempts == 0 {
 		logger().Warnf("downloads.attempts is 0, setting to %d", defaultDownloadAttempts)
-		cfg.Attempts = defaultDownloadAttempts
+		cfg.Attempts = 1
 	}
 
 	return &httpDownloader{
