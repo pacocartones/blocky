@@ -80,9 +80,7 @@ func newAPIClient() (*api.ClientWithResponses, error) {
 }
 
 func initConfigPreRun(cmd *cobra.Command, args []string) error {
-	if err := initConfig(); err != nil {
-		return err
-	}
+	_ = initConfig()
 
 	// the command logs its answer at info level, so log.level must not hide it
 	log.Log().SetLevel(max(log.Log().GetLevel(), logrus.InfoLevel))
