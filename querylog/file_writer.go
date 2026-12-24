@@ -19,9 +19,6 @@ import (
 const (
 	loggerPrefixFileWriter = "fileQueryLogWriter"
 	filePermission         = 0o666
-
-	// file systems limit a file name to 255 bytes, and a client can have many names
-	maxClientPrefixLength = 200
 )
 
 var validFilePattern = regexp.MustCompile("[^a-zA-Z0-9-_]+")
@@ -55,12 +52,7 @@ func (d *FileWriter) Write(entry *LogEntry) {
 		clientPrefix = "ALL"
 	}
 
-	clientPrefix = escape(clientPrefix)
-	if len(clientPrefix) > maxClientPrefixLength {
-		clientPrefix = clientPrefix[:maxClientPrefixLength]
-	}
-
-	fileName := fmt.Sprintf("%s_%s.log", dateString, clientPrefix)
+	fileName := fmt.Sprintf("%s_%s.log", dateString, escape(clientPrefix))
 	writePath := filepath.Join(d.target, fileName)
 
 	file, err := os.OpenFile(writePath, os.O_APPEND|os.O_CREATE|os.O_RDWR, filePermission)
