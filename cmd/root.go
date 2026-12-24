@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/0xERR0R/blocky/api"
 	"github.com/0xERR0R/blocky/config"
@@ -65,7 +65,14 @@ Complete documentation is available at https://github.com/0xERR0R/blocky`,
 }
 
 func apiURL() string {
-	return fmt.Sprintf("http://%s%s", net.JoinHostPort(apiHost, strconv.Itoa(int(apiPort))), "/api")
+	u := url.URL{
+		Scheme: "http",
+		Host:   net.JoinHostPort(apiHost, strconv.Itoa(int(apiPort))),
+		Path:   "/api",
+	}
+
+	// escapes the zone of an IPv6 address
+	return u.String()
 }
 
 // newAPIClient creates a new API client with the configured URL
@@ -150,17 +157,12 @@ func resolveConfigPath() {
 // setListenAddresses points the commands at the server's first HTTP and DNS listen addresses
 func setListenAddresses(ports config.Ports) error {
 	if len(ports.HTTP) != 0 {
-		split := strings.Split(ports.HTTP[0], ":")
-
-		lastIdx := len(split) - 1
-
-		apiHost = strings.Join(split[:lastIdx], ":")
-
-		port, err := config.ConvertPort(split[lastIdx])
+		host, port, err := splitListenAddress(ports.HTTP[0])
 		if err != nil {
-			return fmt.Errorf("can't convert port '%s' to number (1 - 65535): %w", split[lastIdx], err)
+			return fmt.Errorf("can't parse HTTP listen address '%s': %w", ports.HTTP[0], err)
 		}
 
+		apiHost = host
 		apiPort = port
 	}
 
