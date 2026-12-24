@@ -85,7 +85,7 @@ func initConfigPreRun(cmd *cobra.Command, args []string) error {
 	}
 
 	// the command logs its answer at info level, so log.level must not hide it
-	log.Log().SetLevel(max(log.Log().GetLevel(), logrus.InfoLevel))
+	log.Log().SetLevel(logrus.InfoLevel)
 
 	return nil
 }
