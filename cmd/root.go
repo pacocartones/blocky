@@ -72,7 +72,7 @@ func apiURL() string {
 	}
 
 	// escapes the zone of an IPv6 address
-	return u.String()
+	return "http://" + u.Host + u.Path
 }
 
 // newAPIClient creates a new API client with the configured URL
