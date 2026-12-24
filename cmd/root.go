@@ -156,7 +156,7 @@ func setListenAddresses(ports config.Ports) error {
 		}
 
 		// a URL needs the % before the zone of an IPv6 address escaped
-		apiHost = strings.ReplaceAll(host, "%", "%25")
+		apiHost = strings.Clone(host)
 		apiPort = port
 	}
 
