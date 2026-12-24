@@ -98,8 +98,9 @@ func (r *HostsFileResolver) handleReverseDNS(hosts splitHostsFileData, request *
 }
 
 // lookupHostNames returns the host name and its aliases mapped to the given IP by the
-// loaded hosts files, or nil if there is no match. Loopback addresses are skipped when
-// FilterLoopback is enabled. Only in-memory data is consulted (no network I/O).
+// loaded hosts files, or nil if there is no match. If several entries have the IP, the first
+// one loaded is used, so that each lookup gives the same names. Loopback addresses are skipped
+// when FilterLoopback is enabled. Only in-memory data is consulted (no network I/O).
 func (r *HostsFileResolver) lookupHostNames(hosts splitHostsFileData, ip net.IP) []string {
 	if r.cfg.FilterLoopback && ip.IsLoopback() {
 		// skip the search: we won't find anything
@@ -112,17 +113,26 @@ func (r *HostsFileResolver) lookupHostNames(hosts splitHostsFileData, ip net.IP)
 		hostsData = hosts.v6
 	}
 
-	for host, hostData := range hostsData.hosts {
-		if hostData.IP.Equal(ip) {
-			names := make([]string, 0, len(hostData.Aliases)+1)
-			names = append(names, host)
-			names = append(names, hostData.Aliases...)
+	var (
+		name  string
+		first hostData
+		found bool
+	)
 
-			return names
+	for host, data := range hostsData.hosts {
+		if data.IP.Equal(ip) && (!found || data.position < first.position) {
+			name, first, found = host, data, true
 		}
 	}
 
-	return nil
+	if !found {
+		return nil
+	}
+
+	names := make([]string, 0, len(first.Aliases)+1)
+	names = append(names, name)
+
+	return append(names, first.Aliases...)
 }
 
 // LookupReverse returns the host names mapped to the given IP by the loaded hosts
@@ -208,7 +218,14 @@ func (r *HostsFileResolver) loadSources(ctx context.Context) error {
 
 		return nil
 	}
-	err := lists.LoadSources(ctx, r.cfg.Sources, r.cfg.Loading.Concurrency, read, newHosts.add)
+
+	position := 0
+	add := func(entry *HostsFileEntry) {
+		newHosts.add(entry, position)
+		position++
+	}
+
+	err := lists.LoadSources(ctx, r.cfg.Sources, r.cfg.Loading.Concurrency, read, add)
 	if err != nil {
 		return fmt.Errorf("failed to load hosts file sources: %w", err)
 	}
@@ -344,11 +361,11 @@ func (d *splitHostsFileData) indexArpaNames() {
 	}
 }
 
-func (d splitHostsFileData) add(entry *parsers.HostsFileEntry) {
+func (d splitHostsFileData) add(entry *parsers.HostsFileEntry, position int) {
 	if entry.IP.To4() != nil {
-		d.v4.add(entry)
+		d.v4.add(entry, position)
 	} else {
-		d.v6.add(entry)
+		d.v6.add(entry, position)
 	}
 }
 
@@ -360,6 +377,8 @@ type hostsFileData struct {
 type hostData struct {
 	IP      net.IP
 	Aliases []string
+	// position of the entry in the order in which the entries were loaded
+	position int
 }
 
 func newHostsDataWithSameCapacity(other hostsFileData) hostsFileData {
@@ -385,7 +404,7 @@ func (d hostsFileData) getIP(hostname string) net.IP {
 	return nil
 }
 
-func (d hostsFileData) add(entry *parsers.HostsFileEntry) {
+func (d hostsFileData) add(entry *parsers.HostsFileEntry, position int) {
 	// queries are looked up by their lower case name
 	name := strings.ToLower(entry.Name)
 	aliases := make([]string, len(entry.Aliases))
@@ -395,5 +414,5 @@ func (d hostsFileData) add(entry *parsers.HostsFileEntry) {
 		d.aliases[aliases[i]] = entry.IP
 	}
 
-	d.hosts[name] = hostData{entry.IP, aliases}
+	d.hosts[name] = hostData{entry.IP, aliases, position}
 }
