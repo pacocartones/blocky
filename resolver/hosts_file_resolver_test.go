@@ -491,6 +491,25 @@ var _ = Describe("HostsFileResolver", func() {
 				Should(ConsistOf("ipv6host", "ipv6host.local.lan"))
 		})
 
+		When("several lines have the same IP", func() {
+			BeforeEach(func() {
+				tmpFile = tmpDir.CreateStringFile("hosts-same-ip.txt",
+					"192.168.178.10 nas.lan nas",
+					"192.168.178.10 media.lan",
+					"192.168.178.10 backup.lan",
+				)
+
+				sutConfig.Sources = config.NewBytesSources(tmpFile.Path)
+			})
+
+			It("returns the names of the first line on every lookup", func() {
+				for range 100 {
+					Expect(sut.LookupReverse(net.ParseIP("192.168.178.10"))).
+						Should(Equal([]string{"nas.lan", "nas"}))
+				}
+			})
+		})
+
 		It("returns nil for an unknown IP", func() {
 			Expect(sut.LookupReverse(net.ParseIP("8.8.8.8"))).Should(BeNil())
 		})
