@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit go fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/caza176-SP1-proof"]
+permissions:
+  contents: read
+env:
+  KIT: go
+  BASE: "7cdadcd9794a14b7498dc1f74b6550a4a1d52104"
+  RED: "0132b77cc412c674c500647f84be103fe7b77b6d"
+  GREEN: "3130172baff402ea358b69801f3307762c593dad"
+  REVERT: "ddd6a7d3e77cd9c9c82a3f796252ebc767873da3"
+  MUTATION: "302ee4d9524020bcb37f1064e976ae7d6ba6d469"
+  SETUP: "go mod download"
+  RUNNER: "go test -v -count=1"
+  TEST: "./config -run TestConfig -ginkgo.focus=ignore.spaces.around"
+  REASON: "\": 4001\"|\":\"\\]"
+  REPEAT: "10"
+  SUITE: "GO_SKIP_GENERATE=1 GINKGO_PROCS=--procs=1 GINKGO_UNIT=\"bash .github/scripts/test-packages.sh\" make test"
+  CASES: "cases.sh"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "3130172baff402ea358b69801f3307762c593dad", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "", go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
