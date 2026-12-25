@@ -220,7 +220,7 @@ func (l *ListenConfig) UnmarshalYAML(unmarshal func(any) error) error {
 func (l *ListenConfig) prefixPorts() {
 	for i, addr := range *l {
 		// With spaces but no port it stays as it is and fails: trimmed, it would listen on a random port.
-		if trimmed := strings.TrimSpace(addr); !strings.HasSuffix(":"+trimmed, ":") {
+		if trimmed := strings.TrimSpace(addr); trimmed != "" {
 			addr = trimmed
 		}
 
