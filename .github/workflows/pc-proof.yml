@@ -1,0 +1,38 @@
+name: Makefile
+
+on:
+  push:
+    branches: ["pc/r191-cases*"]
+
+permissions:
+  contents: read
+
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sha: [7cdadcd9794a14b7498dc1f74b6550a4a1d52104, 8886b9d1be03aa8aed1f15c97226a5ba0ef64d74, 5a9f008722ddad43225fb5e181b6ea9a094e5001]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: probe
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          path: src
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache: false
+      - name: cases
+        working-directory: src
+        run: |
+          git rev-parse HEAD
+          cp ../probe/r191/r191_test.go.txt resolver/r191_test.go
+          cp ../probe/r191/r191_csv_test.go.txt querylog/r191_csv_test.go
+          go test -count=1 -v ./resolver ./querylog -run 'TestR191' 2>&1 | grep -E 'R191|^(ok|FAIL|---|panic)|\.go:'
+      - name: random configurations with the race detector
+        working-directory: src
+        run: go test -race -count=1 ./resolver -run 'TestR191' 2>&1 | grep -E '^(ok|FAIL|---|panic)|DATA RACE'

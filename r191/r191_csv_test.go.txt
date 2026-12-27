@@ -1,0 +1,46 @@
+package querylog
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestR191CSV(t *testing.T) {
+	start := time.Now()
+	date := start.Format("2006-01-02")
+	name := func(perClient bool, names ...string) string {
+		dir := t.TempDir()
+		w, err := NewCSVWriter(dir, perClient, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(&LogEntry{ClientNames: names, Start: start})
+		files, _ := os.ReadDir(dir)
+		if len(files) != 1 {
+			return ""
+		}
+		return files[0].Name()
+	}
+
+	other := 0
+	for n := range 241 {
+		p := strings.Repeat("a", n)
+		if name(true, p) != date+"_"+p+".log" {
+			other++
+		}
+	}
+	fmt.Printf("R191\tcsv-client, names of 0 to 240 bytes: files with another name\t%d\n", other)
+	for _, n := range []int{241, 300, 5000} {
+		fmt.Printf("R191\tcsv-client, a name of %d bytes: length of the file name\t%d\n", n, len(name(true, strings.Repeat("a", n))))
+	}
+	fmt.Printf("R191\tcsv, one file for all, client of 5000 bytes\t%s\n", strings.TrimPrefix(name(false, strings.Repeat("a", 5000)), date))
+	umlauts := strings.Repeat("ü.", 200)
+	fmt.Printf("R191\tcsv-client, 400 characters outside the pattern\t%s\n", strings.TrimPrefix(name(true, umlauts), date))
+	fmt.Printf("R191\tcsv-client, 130 x 'aü' (260 characters)\t%d\n", len(name(true, strings.Repeat("aü", 130))))
+	fmt.Printf("R191\tcsv-client, nas.lan nas 10.0.0.1 fd00::1\t%s\n", strings.TrimPrefix(name(true, "nas.lan", "nas", "10.0.0.1", "fd00::1"), date))
+	a, b := strings.Repeat("a", 250)+".x", strings.Repeat("a", 250)+"_x"
+	fmt.Printf("R191\tcsv-client, two long names that differ only in a replaced character: other files\t%v\n", name(true, a) != name(true, b))
+}
