@@ -1,7 +1,6 @@
 package querylog
 
 import (
-	"crypto/sha256"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -21,8 +20,8 @@ const (
 	loggerPrefixFileWriter = "fileQueryLogWriter"
 	filePermission         = 0o666
 
-	// most file systems limit a file name to 255 bytes, and a client can have many names
-	maxFileNameLength = 255
+	// file systems limit a file name to 255 bytes, and a client can have many names
+	maxClientPrefixLength = 200
 )
 
 var validFilePattern = regexp.MustCompile("[^a-zA-Z0-9-_]+")
@@ -56,7 +55,13 @@ func (d *FileWriter) Write(entry *LogEntry) {
 		clientPrefix = "ALL"
 	}
 
-	writePath := filepath.Join(d.target, logFileName(dateString, clientPrefix))
+	clientPrefix = escape(clientPrefix)
+	if len(clientPrefix) > maxClientPrefixLength {
+		clientPrefix = clientPrefix[:maxClientPrefixLength]
+	}
+
+	fileName := fmt.Sprintf("%s_%s.log", dateString, clientPrefix)
+	writePath := filepath.Join(d.target, fileName)
 
 	file, err := os.OpenFile(writePath, os.O_APPEND|os.O_CREATE|os.O_RDWR, filePermission)
 
@@ -128,19 +133,6 @@ func createCsvWriter(file io.Writer) *csv.Writer {
 	writer.Comma = '\t'
 
 	return writer
-}
-
-// logFileName returns the name of the log file. A name that is too long for the file
-// system is shortened, and ends in a hash so that each client keeps its own file.
-func logFileName(date, clientPrefix string) string {
-	fileName := fmt.Sprintf("%s_%s.log", date, escape(clientPrefix))
-	if len(fileName) <= maxFileNameLength {
-		return fileName
-	}
-
-	suffix := fmt.Sprintf("-%x.log", sha256.Sum256([]byte(clientPrefix)))
-
-	return fileName[:maxFileNameLength-len(suffix)] + suffix
 }
 
 func escape(file string) string {
